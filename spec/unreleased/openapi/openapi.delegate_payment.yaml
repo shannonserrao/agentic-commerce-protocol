@@ -19,7 +19,7 @@ paths:
       operationId: delegatePayment
       description: |
         Tokenizes a credential for controlled usage by the merchant's PSP per the **Allowance** constraints.
-        Exactly one credential type is currently supported: **card**.
+        Supported credential types: **card**, **google_pay**, **samsung_pay**.
       parameters:
         - $ref: "#/components/parameters/Authorization"
         - $ref: "#/components/parameters/ContentType"
@@ -74,6 +74,65 @@ paths:
                       score: 10
                       action: manual_review
                   metadata: { "campaign": "q4" }
+              google_pay_success:
+                summary: Google Pay — success
+                value:
+                  payment_method:
+                    type: google_pay
+                    token:
+                      encryptedMessage: "ZW5jcnlwdGVkTWVzc2FnZQ=="
+                      ephemeralPublicKey: "QkZONE5ycGZRSEkySDdRTnpyL0pyOXBPcjdZPQ=="
+                      tag: "dGFnVmFsdWU="
+                      signature: "TUVVQ0lRRE9vWWVBdklRPQ=="
+                    metadata: { "wallet_provider": "google_pay" }
+                  allowance:
+                    reason: one_time
+                    max_amount: 2000
+                    currency: usd
+                    checkout_session_id: "csn_01HV3P3..."
+                    merchant_id: "acme"
+                    expires_at: "2025-10-09T07:20:50.52Z"
+                  billing_address:
+                    name: "John Doe"
+                    line_one: "123 Fake St."
+                    line_two: "Unit 1"
+                    city: "San Francisco"
+                    state: "CA"
+                    country: "US"
+                    postal_code: "12345"
+                  risk_signals:
+                    - type: card_testing
+                      score: 10
+                      action: manual_review
+                  metadata: { "campaign": "q4" }
+              samsung_pay_success:
+                summary: Samsung Pay — success
+                value:
+                  payment_method:
+                    type: samsung_pay
+                    token: "eyJhbGciOiJSU0EtT0FFUC0yNTYiLCJraWQiOiJrZXlJZCJ9..."
+                    version: "v1"
+                    metadata: { "wallet_provider": "samsung_pay" }
+                  allowance:
+                    reason: one_time
+                    max_amount: 2000
+                    currency: usd
+                    checkout_session_id: "csn_01HV3P3..."
+                    merchant_id: "acme"
+                    expires_at: "2025-10-09T07:20:50.52Z"
+                  billing_address:
+                    name: "John Doe"
+                    line_one: "123 Fake St."
+                    line_two: "Unit 1"
+                    city: "San Francisco"
+                    state: "CA"
+                    country: "US"
+                    postal_code: "12345"
+                  risk_signals:
+                    - type: card_testing
+                      score: 10
+                      action: manual_review
+                  metadata: { "campaign": "q4" }
       responses:
         "201":
           description: Created
@@ -102,11 +161,10 @@ paths:
               examples:
                 invalid_request_missing_field:
                   value:
-                    error:
-                      type: invalid_request
-                      code: invalid_card
-                      message: "card field is required when payment_method.type=card"
-                      param: "payment_method.number"
+                    type: invalid_request
+                    code: invalid_card
+                    message: "card field is required when payment_method.type=card"
+                    param: "payment_method.number"
         "401":
           description: Unauthorized
           content:
@@ -115,10 +173,9 @@ paths:
               examples:
                 unauthorized:
                   value:
-                    error:
-                      type: unauthorized
-                      code: unauthorized
-                      message: "Unauthorized"
+                    type: unauthorized
+                    code: unauthorized
+                    message: "Unauthorized"
         "409":
           description: Idempotency conflict
           content:
@@ -127,10 +184,9 @@ paths:
               examples:
                 idem_conflict:
                   value:
-                    error:
-                      type: invalid_request
-                      code: idempotency_conflict
-                      message: "Same Idempotency-Key used with different parameters"
+                    type: invalid_request
+                    code: idempotency_conflict
+                    message: "Same Idempotency-Key used with different parameters"
         "422":
           description: Semantic validation error
           content:
@@ -139,11 +195,10 @@ paths:
               examples:
                 invalid_request:
                   value:
-                    error:
-                      type: invalid_request
-                      code: invalid_card
-                      message: "Invalid card expiration month"
-                      param: "payment_method.exp_month"
+                    type: invalid_request
+                    code: invalid_card
+                    message: "Invalid card expiration month"
+                    param: "payment_method.exp_month"
         "429":
           description: Rate limit exceeded
           content:
@@ -152,10 +207,9 @@ paths:
               examples:
                 rate_limit_exceeded:
                   value:
-                    error:
-                      type: rate_limit_exceeded
-                      code: rate_limit_exceeded
-                      message: "Rate limit exceeded"
+                    type: rate_limit_exceeded
+                    code: rate_limit_exceeded
+                    message: "Rate limit exceeded"
         "500":
           description: Processing error
           content:
@@ -164,10 +218,9 @@ paths:
               examples:
                 internal_server_error:
                   value:
-                    error:
-                      type: internal_server_error
-                      code: internal_server_error
-                      message: "Internal server error"
+                    type: internal_server_error
+                    code: internal_server_error
+                    message: "Internal server error"
         "503":
           description: Service unavailable
           content:
@@ -176,10 +229,9 @@ paths:
               examples:
                 service_unavailable:
                   value:
-                    error:
-                      type: service_unavailable
-                      code: service_unavailable
-                      message: "Service unavailable"
+                    type: service_unavailable
+                    code: service_unavailable
+                    message: "Service unavailable"
 
 components:
   securitySchemes:
@@ -260,7 +312,10 @@ components:
       additionalProperties: false
       properties:
         payment_method:
-          $ref: "#/components/schemas/PaymentMethodCard"
+          oneOf:
+            - $ref: "#/components/schemas/PaymentMethodCard"
+            - $ref: "#/components/schemas/PaymentMethodGooglePay"
+            - $ref: "#/components/schemas/PaymentMethodSamsungPay"
         allowance:
           $ref: "#/components/schemas/Allowance"
         billing_address:
@@ -327,6 +382,57 @@ components:
           type: object
           additionalProperties: { type: string }
       required: [type, card_number_type, number, display_card_funding_type, metadata]
+
+    PaymentMethodGooglePay:
+      type: object
+      additionalProperties: false
+      description: Google Pay encrypted payment token forwarded to delegated payment provider
+      properties:
+        type:
+          type: string
+          enum: [google_pay]
+        token:
+          type: object
+          description: Google Pay encrypted token payload
+          additionalProperties: false
+          properties:
+            encryptedMessage:
+              type: string
+              description: Encrypted payment data
+            ephemeralPublicKey:
+              type: string
+              description: Ephemeral public key for encryption
+            tag:
+              type: string
+              description: Authentication tag
+            signature:
+              type: string
+              description: Signature of the payload
+          required: [encryptedMessage, ephemeralPublicKey, tag]
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+      required: [type, token, metadata]
+
+    PaymentMethodSamsungPay:
+      type: object
+      additionalProperties: false
+      description: Samsung Pay encrypted payment token forwarded to delegated payment provider
+      properties:
+        type:
+          type: string
+          enum: [samsung_pay]
+        token:
+          type: string
+          description: Samsung Pay encrypted token payload
+        version:
+          type: string
+          description: Samsung Pay token version
+          enum: [v1]
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+      required: [type, token, metadata]
 
     Address:
       type: object
@@ -423,7 +529,7 @@ components:
             ]
         code:
           type: string
-          enum: [invalid_card, duplicate_request, idempotency_conflict]
+          enum: [invalid_card, duplicate_request, idempotency_conflict, rate_limit_exceeded, internal_server_error, service_unavailable, unauthorized]
         message:
           type: string
         param:
