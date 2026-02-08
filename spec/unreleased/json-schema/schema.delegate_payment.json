@@ -124,6 +124,77 @@
         "metadata"
       ]
     },
+    "GooglePayToken": {
+      "type": "object",
+      "description": "Encrypted Google Pay payment token. Forwarded opaquely to the delegated payment provider for decryption.",
+      "additionalProperties": false,
+      "properties": {
+        "encryptedMessage": {
+          "type": "string",
+          "description": "Base64-encoded encrypted payment data"
+        },
+        "ephemeralPublicKey": {
+          "type": "string",
+          "description": "Base64-encoded ephemeral public key for decryption"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Base64-encoded MAC tag for message authentication"
+        },
+        "signature": {
+          "type": "string",
+          "description": "Base64-encoded signature of the payment data"
+        }
+      },
+      "required": ["encryptedMessage", "ephemeralPublicKey", "tag"]
+    },
+    "PaymentMethodGooglePay": {
+      "type": "object",
+      "description": "Google Pay encrypted payment token. ACP forwards this opaquely to the delegated payment provider; decryption and certificate management are handled by the provider.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "google_pay"
+        },
+        "token": {
+          "$ref": "#/$defs/GooglePayToken"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["type", "token"]
+    },
+    "PaymentMethodSamsungPay": {
+      "type": "object",
+      "description": "Samsung Pay encrypted payment token. ACP forwards this opaquely to the delegated payment provider; decryption and certificate management are handled by the provider.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "samsung_pay"
+        },
+        "token": {
+          "type": "string",
+          "description": "Opaque encrypted Samsung Pay payment token"
+        },
+        "version": {
+          "type": "string",
+          "description": "Samsung Pay token version (e.g., 'v1')"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["type", "token"]
+    },
     "Allowance": {
       "type": "object",
       "additionalProperties": false,
@@ -185,7 +256,12 @@
       "additionalProperties": false,
       "properties": {
         "payment_method": {
-          "$ref": "#/$defs/PaymentMethodCard"
+          "oneOf": [
+            { "$ref": "#/$defs/PaymentMethodCard" },
+            { "$ref": "#/$defs/PaymentMethodGooglePay" },
+            { "$ref": "#/$defs/PaymentMethodSamsungPay" }
+          ],
+          "description": "Payment credential to tokenize. Discriminated by the 'type' field: 'card', 'google_pay', or 'samsung_pay'."
         },
         "allowance": {
           "$ref": "#/$defs/Allowance"
@@ -245,7 +321,7 @@
         },
         "code": {
           "type": "string",
-          "enum": ["invalid_card", "duplicate_request", "idempotency_conflict"]
+          "enum": ["invalid_card", "invalid_payment_method", "duplicate_request", "idempotency_conflict"]
         },
         "message": {
           "type": "string"

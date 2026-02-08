@@ -57,6 +57,110 @@
       "idempotency_key": "idem_abc123"
     }
   },
+  "delegate_payment_google_pay_request": {
+    "payment_method": {
+      "type": "google_pay",
+      "token": {
+        "encryptedMessage": "ZW5jcnlwdGVkX21lc3NhZ2VfZGF0YQ==",
+        "ephemeralPublicKey": "ZXBoZW1lcmFsX3B1YmxpY19rZXk=",
+        "tag": "dGFnX3ZhbHVl",
+        "signature": "c2lnbmF0dXJlX3ZhbHVl"
+      },
+      "metadata": {
+        "wallet_provider": "google"
+      }
+    },
+    "allowance": {
+      "reason": "one_time",
+      "max_amount": 5000,
+      "currency": "usd",
+      "checkout_session_id": "csn_02GP4Q5XYZ9DEF",
+      "merchant_id": "acme_store",
+      "expires_at": "2026-03-01T12:00:00Z"
+    },
+    "billing_address": {
+      "name": "Jane Smith",
+      "line_one": "456 Wallet Ave.",
+      "line_two": "",
+      "city": "New York",
+      "state": "NY",
+      "country": "US",
+      "postal_code": "10001"
+    },
+    "risk_signals": [
+      {
+        "type": "card_testing",
+        "score": 5,
+        "action": "authorized"
+      }
+    ],
+    "metadata": {
+      "campaign": "wallet_launch",
+      "source": "chatgpt_checkout"
+    }
+  },
+  "delegate_payment_google_pay_success_response": {
+    "id": "vt_02GP4Q5XYZ9DEF",
+    "created": "2026-02-08T11:00:00Z",
+    "metadata": {
+      "source": "agent_checkout",
+      "merchant_id": "acme_store",
+      "idempotency_key": "idem_gp_456"
+    }
+  },
+  "delegate_payment_samsung_pay_request": {
+    "payment_method": {
+      "type": "samsung_pay",
+      "token": "eyJhbGciOiJSU0ExXzUiLCJraWQiOiJzYW1zdW5nX3BheV9rZXkiLCJ0eXAiOiJKV1MifQ.eyJkYXRhIjoiZW5jcnlwdGVkX3BheW1lbnRfZGF0YSJ9.c2lnbmF0dXJl",
+      "version": "v1",
+      "metadata": {
+        "wallet_provider": "samsung"
+      }
+    },
+    "allowance": {
+      "reason": "one_time",
+      "max_amount": 3500,
+      "currency": "usd",
+      "checkout_session_id": "csn_03SP6R7XYZ9GHI",
+      "merchant_id": "acme_store",
+      "expires_at": "2026-03-01T12:00:00Z"
+    },
+    "billing_address": {
+      "name": "Bob Lee",
+      "line_one": "789 Galaxy Blvd.",
+      "line_two": "",
+      "city": "Austin",
+      "state": "TX",
+      "country": "US",
+      "postal_code": "73301"
+    },
+    "risk_signals": [
+      {
+        "type": "card_testing",
+        "score": 8,
+        "action": "authorized"
+      }
+    ],
+    "metadata": {
+      "campaign": "samsung_promo",
+      "source": "chatgpt_checkout"
+    }
+  },
+  "delegate_payment_samsung_pay_success_response": {
+    "id": "vt_03SP6R7XYZ9GHI",
+    "created": "2026-02-08T11:30:00Z",
+    "metadata": {
+      "source": "agent_checkout",
+      "merchant_id": "acme_store",
+      "idempotency_key": "idem_sp_789"
+    }
+  },
+  "delegate_payment_error_invalid_payment_method": {
+    "type": "invalid_request",
+    "code": "invalid_payment_method",
+    "message": "Unsupported payment method type. Supported types: card, google_pay, samsung_pay",
+    "param": "payment_method.type"
+  },
   "delegate_payment_error_invalid_card": {
     "type": "invalid_request",
     "code": "invalid_card",

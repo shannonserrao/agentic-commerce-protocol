@@ -6,6 +6,8 @@
 
 This RFC defines a **single, MUST-implement** HTTP endpoint that issues a **delegated vault token** for a payment credential. The token may then be used by the merchant’s existing PSP **only** within explicit _Allowance_ constraints. Payments, settlement, and compliance remain on the merchant’s rails.
 
+Supported credential types: **card**, **google_pay**, and **samsung_pay**. For wallet types (Google Pay, Samsung Pay), ACP forwards the encrypted token payload opaquely to the delegated payment provider; decryption and certificate management are handled by the provider.
+
 ---
 
 ## 1. Scope & Goals
@@ -85,15 +87,15 @@ POST /agentic_commerce/delegate_payment
 
 ### 3.2 Request Body (Top-level)
 
-Exactly **one** credential type is supported today: **card**.
+Supported credential types: **card**, **google_pay**, and **samsung_pay**. The `payment_method.type` field discriminates between them.
 
-| Field             | Type                 | Req | Description                                        |
-| ----------------- | -------------------- | :-: | -------------------------------------------------- |
-| `payment_method`  | PaymentMethodCard    | ✅  | The credential to tokenize. (type MUST be `card`.) |
-| `allowance`       | Allowance            | ✅  | Constraints on how the token may be used.          |
-| `billing_address` | Address              | ❌  | Address associated with the payment method.        |
-| `risk_signals`    | RiskSignal[]         | ✅  | One or more risk signals.                          |
-| `metadata`        | object (map<string>) | ✅  | Arbitrary key/values for correlation.              |
+| Field             | Type                                                                  | Req | Description                                                                                  |
+| ----------------- | --------------------------------------------------------------------- | :-: | -------------------------------------------------------------------------------------------- |
+| `payment_method`  | PaymentMethodCard \| PaymentMethodGooglePay \| PaymentMethodSamsungPay | ✅  | The credential to tokenize. Discriminated by `type`: `card`, `google_pay`, or `samsung_pay`. |
+| `allowance`       | Allowance                                                             | ✅  | Constraints on how the token may be used.                                                    |
+| `billing_address` | Address                                                               | ❌  | Address associated with the payment method.                                                  |
+| `risk_signals`    | RiskSignal[]                                                          | ✅  | One or more risk signals.                                                                    |
+| `metadata`        | object (map<string>)                                                  | ✅  | Arbitrary key/values for correlation.                                                        |
 
 ### 3.3 PaymentMethodCard (REQUIRED)
 
@@ -113,12 +115,33 @@ Exactly **one** credential type is supported today: **card**.
 - `display_last4`: string (max 4)
 - `metadata`: map<string,string> (**REQUIRED**)
 
-### 3.4 Address (OPTIONAL)
+### 3.4 PaymentMethodGooglePay
+
+- `type`: **MUST** equal `google_pay`.
+- `token`: object (**REQUIRED**) — Encrypted Google Pay payment token, forwarded opaquely.
+  - `encryptedMessage`: string (**REQUIRED**) — Base64-encoded encrypted payment data.
+  - `ephemeralPublicKey`: string (**REQUIRED**) — Base64-encoded ephemeral public key.
+  - `tag`: string (**REQUIRED**) — Base64-encoded MAC tag.
+  - `signature`: string (OPTIONAL) — Base64-encoded signature.
+- `metadata`: map<string,string> (OPTIONAL)
+
+**Non-responsibilities:** ACP does **not** decrypt, interpret, or validate the token contents. Certificate management and decryption are the delegated payment provider’s responsibility.
+
+### 3.5 PaymentMethodSamsungPay
+
+- `type`: **MUST** equal `samsung_pay`.
+- `token`: string (**REQUIRED**) — Opaque encrypted Samsung Pay payment token, forwarded as-is.
+- `version`: string (OPTIONAL) — Samsung Pay token version (e.g., `"v1"`).
+- `metadata`: map<string,string> (OPTIONAL)
+
+**Non-responsibilities:** ACP does **not** decrypt, interpret, or validate the token contents. Certificate management and decryption are the delegated payment provider’s responsibility.
+
+### 3.6 Address (OPTIONAL)
 
 - `name` (≤256), `line_one` (≤60), `line_two` (≤60), `city` (≤60),  
   `state` (ISO-3166-2 where applicable), `country` (ISO-3166-1 alpha-2), `postal_code` (≤20)
 
-### 3.5 Allowance (REQUIRED)
+### 3.7 Allowance (REQUIRED)
 
 - `reason`: **MUST** be `one_time`
 - `max_amount`: integer, minor units (e.g., $20 → `2000`)
@@ -127,13 +150,13 @@ Exactly **one** credential type is supported today: **card**.
 - `merchant_id`: string (≤256)
 - `expires_at`: RFC 3339 timestamp
 
-### 3.6 RiskSignal (REQUIRED, one or more)
+### 3.8 RiskSignal (REQUIRED, one or more)
 
 - `type`: **MUST** be `card_testing`
 - `score`: integer
 - `action`: `blocked` | `manual_review` | `authorized`
 
-### 3.7 Metadata (REQUIRED)
+### 3.9 Metadata (REQUIRED)
 
 - Free-form key/value pairs (strings). Store correlation fields (e.g., `source`, `campaign`, `merchant_id`).
 
@@ -179,7 +202,7 @@ Exactly **one** credential type is supported today: **card**.
 **Type & Code Guidelines**
 
 - `type` ∈ `invalid_request`, `rate_limit_exceeded`, `processing_error`, `service_unavailable`
-- `code` ∈ `invalid_card`, `duplicate_request`, `idempotency_conflict`
+- `code` ∈ `invalid_card`, `invalid_payment_method`, `duplicate_request`, `idempotency_conflict`
 - `param` **SHOULD** be an RFC 9535 JSONPath (when applicable).
 
 ---
@@ -211,7 +234,9 @@ Exactly **one** credential type is supported today: **card**.
 
 ## 7. Validation Rules (non-exhaustive)
 
-- `payment_method.type` **MUST** be `card`.
+- `payment_method.type` **MUST** be one of: `card`, `google_pay`, `samsung_pay`.
+
+**When `type` = `card`:**
 - `payment_method.card_number_type` ∈ `fpan|network_token`.
 - `payment_method.virtual` present (boolean).
 - `payment_method.number` present (string).
@@ -221,6 +246,19 @@ Exactly **one** credential type is supported today: **card**.
   - `cvc` length ≤ 4.
   - `iin` length ≤ 8.
 - `display_card_funding_type` ∈ `credit|debit|prepaid`.
+
+**When `type` = `google_pay`:**
+- `payment_method.token` **MUST** be present (object).
+- `payment_method.token.encryptedMessage` **MUST** be present (string).
+- `payment_method.token.ephemeralPublicKey` **MUST** be present (string).
+- `payment_method.token.tag` **MUST** be present (string).
+- ACP **MUST NOT** decrypt or interpret the token contents.
+
+**When `type` = `samsung_pay`:**
+- `payment_method.token` **MUST** be present (string).
+- ACP **MUST NOT** decrypt or interpret the token contents.
+
+**Common rules (all types):**
 - `allowance.currency` matches `^[a-z]{3}$` (e.g., `usd`).
 - `allowance.expires_at` must be RFC 3339.
 - At least one `risk_signal` item.
@@ -287,7 +325,107 @@ Exactly **one** credential type is supported today: **card**.
 }
 ```
 
-### 8.2 Error (invalid expiry)
+### 8.2 Success (Google Pay, one-time allowance)
+
+```json
+{
+  "payment_method": {
+    "type": "google_pay",
+    "token": {
+      "encryptedMessage": "ZW5jcnlwdGVkX21lc3NhZ2VfZGF0YQ==",
+      "ephemeralPublicKey": "ZXBoZW1lcmFsX3B1YmxpY19rZXk=",
+      "tag": "dGFnX3ZhbHVl",
+      "signature": "c2lnbmF0dXJlX3ZhbHVl"
+    },
+    "metadata": { "wallet_provider": "google" }
+  },
+  "allowance": {
+    "reason": "one_time",
+    "max_amount": 5000,
+    "currency": "usd",
+    "checkout_session_id": "csn_02GP4Q5...",
+    "merchant_id": "acme",
+    "expires_at": "2026-03-01T12:00:00Z"
+  },
+  "billing_address": {
+    "name": "Jane Smith",
+    "line_one": "456 Wallet Ave.",
+    "line_two": "",
+    "city": "New York",
+    "state": "NY",
+    "country": "US",
+    "postal_code": "10001"
+  },
+  "risk_signals": [
+    { "type": "card_testing", "score": 5, "action": "authorized" }
+  ],
+  "metadata": { "campaign": "wallet_launch" }
+}
+```
+
+**201 Created**
+
+```json
+{
+  "id": "vt_02GP4Q5XYZ9DEF",
+  "created": "2026-02-08T11:00:00Z",
+  "metadata": {
+    "source": "agent_checkout",
+    "merchant_id": "acme",
+    "idempotency_key": "idem_gp_456"
+  }
+}
+```
+
+### 8.3 Success (Samsung Pay, one-time allowance)
+
+```json
+{
+  "payment_method": {
+    "type": "samsung_pay",
+    "token": "eyJhbGciOiJSU0ExXzUiLCJraWQiOiJzYW1zdW5nX3BheV9rZXkifQ...",
+    "version": "v1",
+    "metadata": { "wallet_provider": "samsung" }
+  },
+  "allowance": {
+    "reason": "one_time",
+    "max_amount": 3500,
+    "currency": "usd",
+    "checkout_session_id": "csn_03SP6R7...",
+    "merchant_id": "acme",
+    "expires_at": "2026-03-01T12:00:00Z"
+  },
+  "billing_address": {
+    "name": "Bob Lee",
+    "line_one": "789 Galaxy Blvd.",
+    "line_two": "",
+    "city": "Austin",
+    "state": "TX",
+    "country": "US",
+    "postal_code": "73301"
+  },
+  "risk_signals": [
+    { "type": "card_testing", "score": 8, "action": "authorized" }
+  ],
+  "metadata": { "campaign": "samsung_promo" }
+}
+```
+
+**201 Created**
+
+```json
+{
+  "id": "vt_03SP6R7XYZ9GHI",
+  "created": "2026-02-08T11:30:00Z",
+  "metadata": {
+    "source": "agent_checkout",
+    "merchant_id": "acme",
+    "idempotency_key": "idem_sp_789"
+  }
+}
+```
+
+### 8.4 Error (invalid expiry)
 
 **400 Bad Request**
 
@@ -300,7 +438,7 @@ Exactly **one** credential type is supported today: **card**.
 }
 ```
 
-### 8.3 Error (idempotency conflict)
+### 8.5 Error (idempotency conflict)
 
 **409 Conflict**
 
@@ -319,7 +457,7 @@ Exactly **one** credential type is supported today: **card**.
 - [ ] Accepts `API-Version` and validates `2025-09-29`
 - [ ] Verifies `Authorization` (Bearer)
 - [ ] Validates request fields per §3 & §7
-- [ ] Enforces **exactly one** credential type (`card`)
+- [ ] Enforces supported credential types (`card`, `google_pay`, `samsung_pay`)
 - [ ] Honors `Idempotency-Key`; returns `409` on conflict
 - [ ] Emits **flat** error object with `type`/`code`/`message`/`param?`
 - [ ] Returns `201` with `id`, `created`, and `metadata`
@@ -330,4 +468,5 @@ Exactly **one** credential type is supported today: **card**.
 
 ## 10. Change Log
 
+- **2026-02-08**: Added `google_pay` and `samsung_pay` credential types for delegated wallet payment support. ACP forwards encrypted wallet tokens opaquely; decryption and certificate management are the provider’s responsibility.
 - **2025-09-29**: Initial draft. Errors changed to **flat object** (no envelope). Tightened allowance and card display requirements.
